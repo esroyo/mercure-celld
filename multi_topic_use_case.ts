@@ -1,7 +1,7 @@
 import { SubscriberMultiTopic } from "./subscriber.ts";
 
 export class MultiTopicUseCase {
-  subscribers: Map<SubscriberMultiTopic, Record<string, boolean>> = new Map();
+  subscribers: Set<SubscriberMultiTopic> = new Set();
 
   protected _ctx: ConstructorParameters<typeof MultiTopicUseCase>[0];
   protected _env: ConstructorParameters<typeof MultiTopicUseCase>[1];
@@ -21,15 +21,17 @@ export class MultiTopicUseCase {
   async get(request: Request) {
     const subscriber = await SubscriberMultiTopic.from(request);
 
-    let upstreamResponses: Array<{ match: string; response: Response }>;
+    let upstreamResponses: Array<
+      { topic: SubscriberMultiTopic["topics"][number]; response: Response }
+    >;
     try {
       upstreamResponses = await Promise.all(
-        subscriber.topics.map(async ({ match }) => {
+        subscriber.topics.map(async (topic) => {
           const singleTopicUrl = new URL(request.url);
-          singleTopicUrl.searchParams.set("match", match);
-          const id = this._env.SINGLE_TOPIC_USE_CASE.idFromName(match);
+          singleTopicUrl.searchParams.set("match", topic.match);
+          const id = this._env.SINGLE_TOPIC_USE_CASE.idFromName(topic.match);
           return {
-            match,
+            topic,
             response: await this._env.SINGLE_TOPIC_USE_CASE.get(id).fetch(
               new Request(singleTopicUrl, {
                 headers: request.headers,
@@ -59,13 +61,12 @@ export class MultiTopicUseCase {
       this.subscribers.delete(subscriber);
     });
 
-    const subscriberState: Record<string, boolean> = Object.create(null);
-    this.subscribers.set(subscriber, subscriberState);
+    this.subscribers.add(subscriber);
 
-    for (const { match, response } of upstreamResponses) {
+    for (const { topic, response } of upstreamResponses) {
       if (response.body) {
         subscriber.take(response.body);
-        subscriberState[match] = true;
+        topic.isConnected = true;
       }
     }
 

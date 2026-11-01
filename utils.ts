@@ -1,5 +1,18 @@
 import { Match, SseUpdatePost } from "./types.ts";
 
+const matchExactKeys = [
+  "topic",
+  "match",
+  "match_exact",
+  "topic[]",
+  "match[]",
+  "match_exact[]",
+];
+const matchUrlPatternKeys = [
+  "match_urlpattern",
+  "match_urlpattern[]",
+];
+
 export function parseGetRequest(
   request: Request,
 ): { lastEventId: string | "earliest" | null; topics: Match[] } {
@@ -9,26 +22,12 @@ export function parseGetRequest(
     url.searchParams.get("lastEventID") ??
     request.headers.get("last-event-id");
   const topics: Match[] = [];
-  for (
-    const param of [
-      "topic",
-      "match",
-      "match_exact",
-      "topic[]",
-      "match[]",
-      "match_exact[]",
-    ]
-  ) {
-    for (const value of url.searchParams.getAll(param)) {
-      const match = value.trim();
-      if (match) topics.push({ match });
-    }
-  }
-  for (const param of ["match_urlpattern", "match_urlpattern[]"]) {
-    const matchType = "urlpattern";
-    for (const value of url.searchParams.getAll(param)) {
-      const match = value.trim();
-      if (match) topics.push({ match, matchType });
+  for (const [key, value] of url.searchParams.entries()) {
+    if (topics.find((t) => t.match === value)) continue;
+    if (matchExactKeys.includes(key)) {
+      topics.push({ match: value });
+    } else if (matchUrlPatternKeys.includes(key)) {
+      topics.push({ match: value, matchType: "urlpattern" });
     }
   }
   return {

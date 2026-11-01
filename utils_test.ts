@@ -18,6 +18,13 @@ Deno.test("[parseGetRequest] should take the topics value from topic params", as
   }]);
 });
 
+Deno.test("[parseGetRequest] should dedupe the topics keeping order", async (_t) => {
+  const request = new Request("http://localhost/?topic=a&topic=b&topic=a");
+  assertEquals(parseGetRequest(request).topics, [{ match: "a" }, {
+    match: "b",
+  }]);
+});
+
 Deno.test("[parseGetRequest] should take the topics value from topic array-param", async (_t) => {
   const request = new Request("http://localhost/?topic[]=a&topic[]=b");
   assertEquals(parseGetRequest(request).topics, [{ match: "a" }, {

@@ -11,8 +11,9 @@ import { SseStreamer } from "./sse_streamer.ts";
 export class Subscriber implements SubscriberStreamerLike {
   id: string;
   lastEventId: string;
-  topics: Match[];
-  channel: StreamerLike = new SseStreamer();
+  topics: (Match & { isConnected: boolean })[];
+
+  protected _channel: StreamerLike = new SseStreamer();
 
   constructor(
     { id, lastEventId, topics }:
@@ -22,7 +23,7 @@ export class Subscriber implements SubscriberStreamerLike {
   ) {
     this.id = id || ulid();
     this.lastEventId = lastEventId ?? null;
-    this.topics = topics ?? [];
+    this.topics = (topics ?? []).map((t) => ({ ...t, isConnected: false }));
   }
 
   get topic() {
@@ -35,27 +36,27 @@ export class Subscriber implements SubscriberStreamerLike {
   }
 
   get abort() {
-    return this.channel.abort.bind(this.channel);
+    return this._channel.abort.bind(this._channel);
   }
 
   get close() {
-    return this.channel.close.bind(this.channel);
+    return this._channel.close.bind(this._channel);
   }
 
   get closed() {
-    return this.channel.closed;
+    return this._channel.closed;
   }
 
   get getReadableStream() {
-    return this.channel.getReadableStream.bind(this.channel);
+    return this._channel.getReadableStream.bind(this._channel);
   }
 
   get emit() {
-    return this.channel.emit.bind(this.channel);
+    return this._channel.emit.bind(this._channel);
   }
 
   get take() {
-    return this.channel.take.bind(this.channel);
+    return this._channel.take.bind(this._channel);
   }
 
   static async from<T>(
