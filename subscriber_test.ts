@@ -2,6 +2,7 @@ import { assertEquals, assertThrows } from "@std/assert";
 import {
   Subscriber,
   SubscriberMultiTopic,
+  SubscriberPatternTopic,
   SubscriberSingleTopic,
 } from "./subscriber.ts";
 
@@ -68,5 +69,42 @@ Deno.test.each([
     const _subscriber = await SubscriberMultiTopic.from(
       new Request(new URL(params, "http://localhost")),
     );
+  },
+);
+
+Deno.test.each([
+  ["no topics", { topics: [] }],
+  ["single exact topic", { topics: [{ match: "a" }] }],
+  ["2 exact topics", { topics: [{ match: "a" }, { match: "b" }] }],
+  [
+    "exact topic mixed with non-exact topic",
+    {
+      topics: [{ match: "a" }, { match: "b" }, {
+        match: "foo*",
+        matchType: "urlpattern",
+      }],
+    },
+  ],
+])(
+  "[SubscriberPatternTopic] should not construct when given %s",
+  async (_desc, params) => {
+    assertThrows(() => new SubscriberPatternTopic(params));
+  },
+);
+
+Deno.test.each([
+  ["single non-exact topic", {
+    topics: [{ match: "foo*", matchType: "urlpattern" }],
+  }],
+  ["+2 non-exact topics", {
+    topics: [{ match: "foo*", matchType: "urlpattern" }, {
+      match: "/other/:id",
+      matchType: "urlpattern",
+    }],
+  }],
+])(
+  "[SubscriberPatternTopic] should construct when given %s",
+  async (_desc, params) => {
+    const _subscriber = new SubscriberPatternTopic(params);
   },
 );

@@ -99,3 +99,19 @@ export class SubscriberMultiTopic extends Subscriber {
     }
   }
 }
+
+export class SubscriberPatternTopic extends Subscriber {
+  constructor(...args) {
+    super(...args);
+    const pattern = new Set(
+      this.topics.filter((t) => t.matchType === "urlpattern").map((t) =>
+        t.match
+      ),
+    );
+    if (pattern.size !== this.topics.length || this.topics.length === 0) {
+      throw new Error(
+        "SubscriberPatternTopic requires 1 or more urlpattern topics",
+      );
+    }
+  }
+}
