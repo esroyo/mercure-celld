@@ -47,7 +47,8 @@ Deno.test("should wire exactly one connect per unique match", async () => {
     new Request("http://localhost/?match=a&match=b"),
   );
 
-  assert(Array.from(useCase.subscribers)[0].topics.every((t) => t.isConnected));
+  const subscriber = Array.from(useCase.subscribers)[0];
+  assertEquals(subscriber.connected.size, subscriber.topics.length);
   assertEquals(response.headers.get("content-type"), "text/event-stream");
   assertEquals(
     calls.map((c) => c.name),

@@ -11,7 +11,8 @@ import { SseStreamer } from "./sse_streamer.ts";
 export class Subscriber implements SubscriberStreamerLike {
   id: string;
   lastEventId: string;
-  topics: (Match & { isConnected: boolean })[];
+  topics: Match[];
+  connected: Set<Match> = new Set();
 
   protected _channel: StreamerLike = new SseStreamer();
 
@@ -23,7 +24,7 @@ export class Subscriber implements SubscriberStreamerLike {
   ) {
     this.id = id || ulid();
     this.lastEventId = lastEventId ?? null;
-    this.topics = (topics ?? []).map((t) => ({ ...t, isConnected: false }));
+    this.topics = topics ?? [];
   }
 
   get topic() {

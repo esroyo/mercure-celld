@@ -24,9 +24,10 @@ export class MultiTopicUseCase {
     let upstreamResponses: Array<
       { topic: SubscriberMultiTopic["topics"][number]; response: Response }
     >;
+    const candidateTopics = subscriber.topics;
     try {
       upstreamResponses = await Promise.all(
-        subscriber.topics.map(async (topic) => {
+        candidateTopics.map(async (topic) => {
           const singleTopicUrl = new URL(request.url);
           singleTopicUrl.searchParams.set("match", topic.match);
           const id = this._env.SINGLE_TOPIC_USE_CASE.idFromName(topic.match);
@@ -66,7 +67,7 @@ export class MultiTopicUseCase {
     for (const { topic, response } of upstreamResponses) {
       if (response.body) {
         subscriber.take(response.body);
-        topic.isConnected = true;
+        subscriber.connected.add(topic);
       }
     }
 
