@@ -12,7 +12,10 @@ export default {
         const id = env.SINGLE_TOPIC_USE_CASE.idFromName(topics[0].match);
         return env.SINGLE_TOPIC_USE_CASE.get(id).fetch(request);
       } else {
-        const id = env.MULTI_TOPIC_USE_CASE.idFromName("multi-topic");
+        const location = request.cf?.country || "global";
+        const id = env.MULTI_TOPIC_USE_CASE.idFromName(
+          `multi-topic-${location}`,
+        );
         return env.MULTI_TOPIC_USE_CASE.get(id).fetch(request);
       }
     }
