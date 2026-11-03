@@ -27,7 +27,7 @@ export class Topic implements TopicLike {
           event_type TEXT,
           id TEXT PRIMARY KEY,
           private INTEGER NOT NULL DEFAULT 0 CHECK (private IN (0, 1))
-        )
+        );
       `);
   }
 
