@@ -1,31 +1,46 @@
 import { assert, assertEquals } from "@std/assert";
 import { SingleTopicUseCase } from "./single_topic_use_case.ts";
 import { DatabaseSync } from "node:sqlite";
-import { assertSpyCalls, spy } from "@std/testing/mock";
 import { stub } from "@std/testing/unstable-stub";
 import { SubscriberSingleTopic } from "./subscriber.ts";
-
-function createSql() {
-  const db = new DatabaseSync(":memory:");
-  const sql = {
-    exec: spy((query: string, ...bindings: any[]) => {
-      const rows: any[] = db.prepare(query).all(...bindings);
-      return { toArray: () => rows };
-    }),
-  };
-  return { db, sql };
-}
+import { Publisher } from "./publisher.ts";
 
 const topicName = "test";
 
-function createEnv(): { ctx: DurableObjectState; db: DatabaseSync; env: Env } {
-  const { db, sql } = createSql();
-  const env = {} as unknown as Env;
+function createEnv(): {
+  ctx: DurableObjectState;
+  db: DatabaseSync;
+  activityDb: DatabaseSync;
+  env: Env;
+} {
+  const db = new DatabaseSync(":memory:");
+  const sql = {
+    exec: (query: string, ...bindings: any[]) => {
+      const rows: any[] = db.prepare(query).all(...bindings);
+      return { toArray: () => rows };
+    },
+  };
+  const activityDb = new DatabaseSync(":memory:");
+  const env = {
+    DB: {
+      exec: (query: string) => {
+        activityDb.exec(query);
+      },
+      prepare: (query: string) => ({
+        bind: (...bindings: any[]) => ({
+          all: async () => ({
+            results: activityDb.prepare(query).all(...bindings),
+          }),
+          run: async () => activityDb.prepare(query).run(...bindings),
+        }),
+      }),
+    },
+  } as unknown as Env;
   const ctx = {
     id: { name: topicName },
     storage: { sql },
   } as unknown as DurableObjectState;
-  return { db, ctx, env };
+  return { db, activityDb, ctx, env };
 }
 
 const STEP_TIMEOUT = 250;
@@ -223,4 +238,54 @@ Deno.test("should unsubscribe if stream closes", async (_t) => {
 
   assert((await readChunk(reader, "frame 1")).value.includes("data: x1"));
   assertEquals(useCase.subscribers.size, 1);
+});
+
+Deno.test("should record topic activity on successful publish", async (_t) => {
+  const { ctx, env, activityDb } = createEnv();
+  const useCase = new SingleTopicUseCase(ctx, env);
+
+  const response = await useCase.fetch(createPostRequest([["data", "x1"]]));
+
+  assertEquals(response.status, 204);
+  const recorded = activityDb.prepare(
+    "SELECT topic_name FROM topic_activity",
+  ).all();
+  assertEquals(recorded, [{ topic_name: topicName }]);
+});
+
+Deno.test("should not record topic activity on unauthorized publish", async (_t) => {
+  const { ctx, env, activityDb } = createEnv();
+  using _stub = stub(
+    Publisher.prototype,
+    "isAuthorized",
+    async () => false,
+  );
+  const useCase = new SingleTopicUseCase(ctx, env);
+
+  const response = await useCase.fetch(createPostRequest([["data", "x1"]]));
+
+  assertEquals(response.status, 401);
+  const recorded = activityDb.prepare(
+    "SELECT topic_name FROM topic_activity",
+  ).all();
+  assertEquals(recorded, []);
+});
+
+Deno.test("should not record topic activity on malformed publish", async (_t) => {
+  const { ctx, env, activityDb } = createEnv();
+  const useCase = new SingleTopicUseCase(ctx, env);
+
+  const response = await useCase.fetch(
+    new Request("http://localhost/", {
+      method: "POST",
+      body: new URLSearchParams([["topic", topicName], ["data", "x1"]]),
+      headers: { "content-type": "text/plain" },
+    }),
+  );
+
+  assertEquals(response.status, 400);
+  const recorded = activityDb.prepare(
+    "SELECT topic_name FROM topic_activity",
+  ).all();
+  assertEquals(recorded, []);
 });

@@ -1,4 +1,5 @@
 import type {
+  ActivityLike,
   StreamerLike,
   SubscriberStreamerLike,
   TopicLike,
@@ -8,8 +9,10 @@ import { Publisher } from "./publisher.ts";
 import { SubscriberSingleTopic } from "./subscriber.ts";
 import { Topic } from "./topic.ts";
 import { SseStreamer } from "./sse_streamer.ts";
+import { Activity } from "./activity.ts";
 
 export class SingleTopicUseCase {
+  activity: ActivityLike;
   channel: Record<"private" | "public", StreamerLike> = {
     private: new SseStreamer(),
     public: new SseStreamer(),
@@ -22,12 +25,15 @@ export class SingleTopicUseCase {
 
   constructor(
     ctx: Pick<DurableObjectState, "id" | "storage">,
-    env: Partial<Pick<Env, "SINGLE_TOPIC_USE_CASE">>,
+    env: Pick<Env, "DB">,
   ) {
     this._ctx = ctx;
     this._env = env;
     this.topic = new Topic({ name: this._ctx.id.name }, {
       sql: ctx.storage.sql,
+    });
+    this.activity = new Activity({}, {
+      db: env.DB,
     });
   }
 
@@ -62,7 +68,10 @@ export class SingleTopicUseCase {
       if (!isAuthorized) {
         return new Response("Unauthorized", { status: 401 });
       }
-      await this.topic.addSseUpdate(update);
+      await Promise.all([
+        this.topic.addSseUpdate(update),
+        this.activity.update({ topic: this.topic.name }),
+      ]);
       const channelName = update.private ? "private" : "public";
       await this.channel[channelName].emit(update.toString());
       return new Response(null, { status: 204 });
