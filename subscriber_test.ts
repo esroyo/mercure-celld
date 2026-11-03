@@ -111,32 +111,96 @@ Deno.test.each([
 
 Deno.test.each([
   [
-    "matching wildcard suffix",
+    "absolute pattern vs absolute topic",
+    {
+      topics: [{
+        match: "https://example.com/books/:id",
+        matchType: "urlpattern",
+      }],
+    },
+    "https://example.com/books/42",
+    true,
+  ],
+  [
+    "absolute pattern vs absolute topic with trailing slash",
+    {
+      topics: [{
+        match: "https://example.com/books/:id",
+        matchType: "urlpattern",
+      }],
+    },
+    "https://example.com/books/42/",
+    false,
+  ],
+  [
+    "absolute pattern vs relative topic",
+    {
+      topics: [{
+        match: "https://example.com/books/:id",
+        matchType: "urlpattern",
+      }],
+    },
+    "/books/42",
+    false,
+  ],
+  [
+    "absolute pattern vs foreign-origin topic",
+    {
+      topics: [{
+        match: "https://example.com/books/:id",
+        matchType: "urlpattern",
+      }],
+    },
+    "https://example.org/books/42",
+    false,
+  ],
+  [
+    "relative pattern vs relative topic",
+    { topics: [{ match: "/books/*", matchType: "urlpattern" }] },
+    "/books/1",
+    true,
+  ],
+  [
+    "relative pattern vs topic on hub origin",
+    { topics: [{ match: "/books/*", matchType: "urlpattern" }] },
+    "http://localhost/books/1",
+    true,
+  ],
+  [
+    "relative pattern vs topic on hub origin but different scheme",
+    { topics: [{ match: "/books/*", matchType: "urlpattern" }] },
+    "https://localhost/books/1",
+    false,
+  ],
+  [
+    "relative pattern vs topic on foreign origin",
+    { topics: [{ match: "/books/*", matchType: "urlpattern" }] },
+    "https://evil.test/books/1",
+    false,
+  ],
+  [
+    "relative pattern vs sibling path",
+    { topics: [{ match: "/books/*", matchType: "urlpattern" }] },
+    "/authors/2",
+    false,
+  ],
+  [
+    "rootless relative pattern vs rootless relative topic",
     { topics: [{ match: "foo*", matchType: "urlpattern" }] },
     "foobar",
     true,
   ],
   [
-    "non-matching prefix",
+    "rootless relative pattern vs non-matching topic",
     { topics: [{ match: "foo*", matchType: "urlpattern" }] },
     "barfoo",
     false,
   ],
   [
-    "segment pattern vs sub-path",
-    {
-      topics: [{ match: "/:id", matchType: "urlpattern" }],
-    },
-    "/books/123",
+    "unparseable topic",
+    { topics: [{ match: "/books/*", matchType: "urlpattern" }] },
+    "https://exa mple.com/books/1",
     false,
-  ],
-  [
-    "segment pattern vs single segment",
-    {
-      topics: [{ match: "/:id", matchType: "urlpattern" }],
-    },
-    "/books",
-    true,
   ],
 ])(
   "[SubscriberPatternTopic.test] %s",
@@ -149,12 +213,12 @@ Deno.test.each([
 Deno.test("[SubscriberPatternTopic.test] should match any of its urlpattern patterns", async () => {
   const subscriber = await SubscriberPatternTopic.from(
     new Request(
-      "http://localhost/?match_urlpattern=fo*&match_urlpattern=/books/*",
+      "http://localhost/?match_urlpattern=https://example.com/books/:id&match_urlpattern=/books/*",
     ),
   );
-  assertEquals(subscriber.test("barfoo"), false);
   assertEquals(subscriber.test("/authors/2"), false);
-  assertEquals(subscriber.test("foo"), true);
+  assertEquals(subscriber.test("https://example.org/books/42"), false);
+  assertEquals(subscriber.test("https://example.com/books/42"), true);
   assertEquals(subscriber.test("/books/123"), true);
 });
 
@@ -162,7 +226,7 @@ Deno.test("[SubscriberPatternTopic] should not construct when given an invalid u
   assertThrows(
     () =>
       new SubscriberPatternTopic({
-        topics: [{ match: ":", matchType: "urlpattern" }],
+        topics: [{ match: "/(", matchType: "urlpattern" }],
       }),
   );
 });
