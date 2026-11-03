@@ -2,6 +2,11 @@
   "name": "mercure",
   "main": "index.ts",
   "compatibility_date": "2026-01-01",
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "activity",
+    "database_id": "00000000-0000-0000-0000-000000000000"
+  }],
   "durable_objects": {
     "bindings": [
       { "name": "SINGLE_TOPIC_USE_CASE", "class_name": "SingleTopicUseCase" },

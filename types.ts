@@ -161,6 +161,22 @@ export interface TopicLike {
   findSseUpdate(filter?: SseUpdateFilterQuery): Promise<SseUpdateLike[]>;
 }
 
+type TopicActivityFilterQuery = {
+  /**
+   * `gte` is a UTC "YYYY-MM-DD HH:MM:SS" string, compared lexically against
+   * SQLite CURRENT_TIMESTAMP values.
+   */
+  where?: { updated_at: { gte: string } };
+};
+
+/**
+ * Represents a Hub activity.
+ */
+export interface ActivityLike {
+  update(options: { topic: string }): Promise<void>;
+  findTopics(filter?: TopicActivityFilterQuery): Promise<{ topic: string }[]>;
+}
+
 export type MatchType = "exact" | "urlpattern";
 export type Match = {
   match: string;
