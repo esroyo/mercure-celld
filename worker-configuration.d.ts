@@ -21,6 +21,9 @@ declare namespace Cloudflare {
     MULTI_TOPIC_USE_CASE: DurableObjectNamespace<
       import("./index").MultiTopicUseCase
     >;
+    PATTERN_TOPIC_USE_CASE: DurableObjectNamespace<
+      import("./index").PatternTopicUseCase
+    >;
   }
 }
 interface Env extends Cloudflare.Env {}

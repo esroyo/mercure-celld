@@ -1,6 +1,7 @@
 import { parseGetRequest, parsePostRequest } from "./utils.ts";
 export { SingleTopicUseCase } from "./single_topic_use_case.ts";
 export { MultiTopicUseCase } from "./multi_topic_use_case.ts";
+export { PatternTopicUseCase } from "./pattern_topic_use_case.ts";
 
 export default {
   async fetch(request: Request, env: Env) {
@@ -8,15 +9,20 @@ export default {
       const { topics } = parseGetRequest(request);
       if (!topics.length) {
         return new Response("Not Found", { status: 404 });
-      } else if (topics.length === 1) {
+      } else if (
+        topics.length === 1 && topics.every((t) => t.matchType !== "urlpattern")
+      ) {
         const id = env.SINGLE_TOPIC_USE_CASE.idFromName(topics[0].match);
         return env.SINGLE_TOPIC_USE_CASE.get(id).fetch(request);
-      } else {
+      } else if (topics.every((t) => t.matchType !== "urlpattern")) {
         const location = request.cf?.country || "global";
         const id = env.MULTI_TOPIC_USE_CASE.idFromName(
           `multi-topic-${location}`,
         );
         return env.MULTI_TOPIC_USE_CASE.get(id).fetch(request);
+      } else {
+        const id = env.PATTERN_TOPIC_USE_CASE.idFromName("pattern-topic");
+        return env.PATTERN_TOPIC_USE_CASE.get(id).fetch(request);
       }
     }
     if (request.method === "POST") {
