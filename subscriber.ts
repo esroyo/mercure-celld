@@ -101,6 +101,8 @@ export class SubscriberMultiTopic extends Subscriber {
 }
 
 export class SubscriberPatternTopic extends Subscriber {
+  protected _patterns: URLPattern[];
+
   constructor(...args) {
     super(...args);
     const pattern = new Set(
@@ -113,5 +115,17 @@ export class SubscriberPatternTopic extends Subscriber {
         "SubscriberPatternTopic requires 1 or more urlpattern topics",
       );
     }
+    this._patterns = this.topics.map((t) =>
+      new URLPattern({ pathname: t.match })
+    );
+  }
+
+  /**
+   * Tests whether the given topic name matches any of the subscriber's
+   * urlpattern patterns. Patterns and topics are compared verbatim
+   * (leading-slash shapes must agree), with no URL normalization.
+   */
+  test(topic: string): boolean {
+    return this._patterns.some((pattern) => pattern.test({ pathname: topic }));
   }
 }

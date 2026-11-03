@@ -108,3 +108,61 @@ Deno.test.each([
     const _subscriber = new SubscriberPatternTopic(params);
   },
 );
+
+Deno.test.each([
+  [
+    "matching wildcard suffix",
+    { topics: [{ match: "foo*", matchType: "urlpattern" }] },
+    "foobar",
+    true,
+  ],
+  [
+    "non-matching prefix",
+    { topics: [{ match: "foo*", matchType: "urlpattern" }] },
+    "barfoo",
+    false,
+  ],
+  [
+    "segment pattern vs sub-path",
+    {
+      topics: [{ match: "/:id", matchType: "urlpattern" }],
+    },
+    "/books/123",
+    false,
+  ],
+  [
+    "segment pattern vs single segment",
+    {
+      topics: [{ match: "/:id", matchType: "urlpattern" }],
+    },
+    "/books",
+    true,
+  ],
+])(
+  "[SubscriberPatternTopic.test] %s",
+  async (_desc, params, topic, expected) => {
+    const subscriber = new SubscriberPatternTopic(params);
+    assertEquals(subscriber.test(topic), expected);
+  },
+);
+
+Deno.test("[SubscriberPatternTopic.test] should match any of its urlpattern patterns", async () => {
+  const subscriber = await SubscriberPatternTopic.from(
+    new Request(
+      "http://localhost/?match_urlpattern=fo*&match_urlpattern=/books/*",
+    ),
+  );
+  assertEquals(subscriber.test("barfoo"), false);
+  assertEquals(subscriber.test("/authors/2"), false);
+  assertEquals(subscriber.test("foo"), true);
+  assertEquals(subscriber.test("/books/123"), true);
+});
+
+Deno.test("[SubscriberPatternTopic] should not construct when given an invalid urlpattern", () => {
+  assertThrows(
+    () =>
+      new SubscriberPatternTopic({
+        topics: [{ match: ":", matchType: "urlpattern" }],
+      }),
+  );
+});
