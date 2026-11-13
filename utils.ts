@@ -1,4 +1,4 @@
-import { Match, SseUpdatePost } from "./types.ts";
+import { Match, MatchType, SseUpdatePost } from "./types.ts";
 
 const matchExactKeys = [
   "topic",
@@ -25,7 +25,7 @@ export function parseGetRequest(
   for (const [key, value] of url.searchParams.entries()) {
     if (topics.find((t) => t.match === value)) continue;
     if (matchExactKeys.includes(key)) {
-      topics.push({ match: value });
+      topics.push({ match: value, matchType: "exact" });
     } else if (matchUrlPatternKeys.includes(key)) {
       topics.push({ match: value, matchType: "urlpattern" });
     }
@@ -48,7 +48,10 @@ export async function parsePostRequest(
     data: formData.getAll("data"),
     private: formData.get("private"),
     retry: formData.get("retry"),
-    topics: formData.getAll("topic").map((t) => ({ match: t as string })),
+    topics: formData.getAll("topic").map((t) => ({
+      match: t as string,
+      matchType: "exact",
+    })),
     type: formData.get("type"),
   } as SseUpdatePost;
 }

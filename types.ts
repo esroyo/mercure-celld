@@ -180,7 +180,12 @@ export interface ActivityLike {
 export type MatchType = "exact" | "urlpattern";
 export type Match = {
   match: string;
-  matchType?: MatchType;
+  /**
+   * How `match` is interpreted: exact string comparison, or a
+   * URLPattern. Always present: the parser never emits a bare
+   * `{ match }` matcher.
+   */
+  matchType: MatchType;
 };
 
 export interface StreamerLike {

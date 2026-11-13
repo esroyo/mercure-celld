@@ -84,7 +84,7 @@ Deno.test("should serialize an event with multiple data lines as expected", asyn
 
 Deno.test("should map Publish body options", async (t) => {
   const postBody: SseUpdatePost = {
-    topics: [{ match: "greeting" }],
+    topics: [{ match: "greeting", matchType: "exact" }],
     data: ["hello", "world"],
     id: "1-1",
     retry: "5",

@@ -8,68 +8,84 @@ Deno.test("[parseGetRequest] should default the topics value to empty array", as
 
 Deno.test("[parseGetRequest] should take the topics value from topic param", async (_t) => {
   const request = new Request("http://localhost/?topic=a");
-  assertEquals(parseGetRequest(request).topics, [{ match: "a" }]);
+  assertEquals(parseGetRequest(request).topics, [{
+    match: "a",
+    matchType: "exact",
+  }]);
 });
 
 Deno.test("[parseGetRequest] should take the topics value from topic params", async (_t) => {
   const request = new Request("http://localhost/?topic=a&topic=b");
-  assertEquals(parseGetRequest(request).topics, [{ match: "a" }, {
-    match: "b",
-  }]);
+  assertEquals(parseGetRequest(request).topics, [{
+    match: "a",
+    matchType: "exact",
+  }, { match: "b", matchType: "exact" }]);
 });
 
 Deno.test("[parseGetRequest] should dedupe the topics keeping order", async (_t) => {
   const request = new Request("http://localhost/?topic=a&topic=b&topic=a");
-  assertEquals(parseGetRequest(request).topics, [{ match: "a" }, {
-    match: "b",
-  }]);
+  assertEquals(parseGetRequest(request).topics, [{
+    match: "a",
+    matchType: "exact",
+  }, { match: "b", matchType: "exact" }]);
 });
 
 Deno.test("[parseGetRequest] should take the topics value from topic array-param", async (_t) => {
   const request = new Request("http://localhost/?topic[]=a&topic[]=b");
-  assertEquals(parseGetRequest(request).topics, [{ match: "a" }, {
-    match: "b",
-  }]);
+  assertEquals(parseGetRequest(request).topics, [{
+    match: "a",
+    matchType: "exact",
+  }, { match: "b", matchType: "exact" }]);
 });
 
 Deno.test("[parseGetRequest] should take the topics value from match param", async (_t) => {
   const request = new Request("http://localhost/?match=a");
-  assertEquals(parseGetRequest(request).topics, [{ match: "a" }]);
+  assertEquals(parseGetRequest(request).topics, [{
+    match: "a",
+    matchType: "exact",
+  }]);
 });
 
 Deno.test("[parseGetRequest] should take the topics value from match params", async (_t) => {
   const request = new Request("http://localhost/?match=a&match=b");
-  assertEquals(parseGetRequest(request).topics, [{ match: "a" }, {
-    match: "b",
-  }]);
+  assertEquals(parseGetRequest(request).topics, [{
+    match: "a",
+    matchType: "exact",
+  }, { match: "b", matchType: "exact" }]);
 });
 
 Deno.test("[parseGetRequest] should take the topics value from match array-param", async (_t) => {
   const request = new Request("http://localhost/?match[]=a&match[]=b");
-  assertEquals(parseGetRequest(request).topics, [{ match: "a" }, {
-    match: "b",
-  }]);
+  assertEquals(parseGetRequest(request).topics, [{
+    match: "a",
+    matchType: "exact",
+  }, { match: "b", matchType: "exact" }]);
 });
 
 Deno.test("[parseGetRequest] should take the topics value from match_exact param", async (_t) => {
   const request = new Request("http://localhost/?match_exact=a");
-  assertEquals(parseGetRequest(request).topics, [{ match: "a" }]);
+  assertEquals(parseGetRequest(request).topics, [{
+    match: "a",
+    matchType: "exact",
+  }]);
 });
 
 Deno.test("[parseGetRequest] should take the topics value from match_exact params", async (_t) => {
   const request = new Request("http://localhost/?match_exact=a&match_exact=b");
-  assertEquals(parseGetRequest(request).topics, [{ match: "a" }, {
-    match: "b",
-  }]);
+  assertEquals(parseGetRequest(request).topics, [{
+    match: "a",
+    matchType: "exact",
+  }, { match: "b", matchType: "exact" }]);
 });
 
 Deno.test("[parseGetRequest] should take the topics value from match_exact array-param", async (_t) => {
   const request = new Request(
     "http://localhost/?match_exact[]=a&match_exact[]=b",
   );
-  assertEquals(parseGetRequest(request).topics, [{ match: "a" }, {
-    match: "b",
-  }]);
+  assertEquals(parseGetRequest(request).topics, [{
+    match: "a",
+    matchType: "exact",
+  }, { match: "b", matchType: "exact" }]);
 });
 
 Deno.test("[parseGetRequest] should take the topics value from match_urlpattern param", async (_t) => {
@@ -170,7 +186,10 @@ Deno.test("[parsePostRequest] should take the topics value from topic body field
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     method: "POST",
   });
-  assertEquals((await parsePostRequest(request)).topics, [{ match: "a" }]);
+  assertEquals((await parsePostRequest(request)).topics, [{
+    match: "a",
+    matchType: "exact",
+  }]);
 });
 
 Deno.test("[parsePostRequest] should take the topics value from topic body fields", async (_t) => {
@@ -179,7 +198,8 @@ Deno.test("[parsePostRequest] should take the topics value from topic body field
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     method: "POST",
   });
-  assertEquals((await parsePostRequest(request)).topics, [{ match: "a" }, {
-    match: "b",
-  }]);
+  assertEquals((await parsePostRequest(request)).topics, [{
+    match: "a",
+    matchType: "exact",
+  }, { match: "b", matchType: "exact" }]);
 });

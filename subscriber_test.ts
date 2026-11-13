@@ -17,12 +17,25 @@ Deno.test("[Subscriber] should keep the full topics list and expose the first as
 });
 
 Deno.test.each([
-  ["multiple exact topics", { topics: [{ match: "a" }, { match: "b" }] }],
-  ["duped exact topic", { topics: [{ match: "a" }, { match: "a" }] }],
+  ["multiple exact topics", {
+    topics: [{ match: "a", matchType: "exact" }, {
+      match: "b",
+      matchType: "exact",
+    }],
+  }],
+  ["duped exact topic", {
+    topics: [{ match: "a", matchType: "exact" }, {
+      match: "a",
+      matchType: "exact",
+    }],
+  }],
   ["non-exact topic", { topics: [{ match: "foo*", matchType: "urlpattern" }] }],
 
   ["exact topic mixed with non-exact topic", {
-    topics: [{ match: "a" }, { match: "foo*", matchType: "urlpattern" }],
+    topics: [{ match: "a", matchType: "exact" }, {
+      match: "foo*",
+      matchType: "urlpattern",
+    }],
   }],
 ])(
   "[SubscriberSingleTopic] should not construct when given %s",
@@ -38,16 +51,27 @@ Deno.test("[SubscriberSingleTopic] should construct when given an exact topic", 
 });
 
 Deno.test.each([
-  ["single exact topic", { topics: [{ match: "a" }] }],
-  ["duped exact topic", { topics: [{ match: "a" }, { match: "a" }] }],
+  ["single exact topic", { topics: [{ match: "a", matchType: "exact" }] }],
+  ["duped exact topic", {
+    topics: [{ match: "a", matchType: "exact" }, {
+      match: "a",
+      matchType: "exact",
+    }],
+  }],
   ["duped exact topics", {
-    topics: [{ match: "a" }, { match: "b" }, { match: "a" }],
+    topics: [{ match: "a", matchType: "exact" }, {
+      match: "b",
+      matchType: "exact",
+    }, { match: "a", matchType: "exact" }],
   }],
   ["non-exact topic", { topics: [{ match: "foo*", matchType: "urlpattern" }] }],
   [
     "exact topic mixed with non-exact topic",
     {
-      topics: [{ match: "a" }, { match: "b" }, {
+      topics: [{ match: "a", matchType: "exact" }, {
+        match: "b",
+        matchType: "exact",
+      }, {
         match: "foo*",
         matchType: "urlpattern",
       }],
@@ -74,12 +98,20 @@ Deno.test.each([
 
 Deno.test.each([
   ["no topics", { topics: [] }],
-  ["single exact topic", { topics: [{ match: "a" }] }],
-  ["2 exact topics", { topics: [{ match: "a" }, { match: "b" }] }],
+  ["single exact topic", { topics: [{ match: "a", matchType: "exact" }] }],
+  ["2 exact topics", {
+    topics: [{ match: "a", matchType: "exact" }, {
+      match: "b",
+      matchType: "exact",
+    }],
+  }],
   [
     "exact topic mixed with non-exact topic",
     {
-      topics: [{ match: "a" }, { match: "b" }, {
+      topics: [{ match: "a", matchType: "exact" }, {
+        match: "b",
+        matchType: "exact",
+      }, {
         match: "foo*",
         matchType: "urlpattern",
       }],

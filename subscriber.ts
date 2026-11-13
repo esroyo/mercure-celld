@@ -76,9 +76,7 @@ export class SubscriberSingleTopic extends Subscriber {
   constructor(...args) {
     super(...args);
     const exact = new Set(
-      this.topics.filter((t) => t.matchType !== "urlpattern").map((t) =>
-        t.match
-      ),
+      this.topics.filter((t) => t.matchType === "exact").map((t) => t.match),
     );
     if (exact.size !== this.topics.length || this.topics.length !== 1) {
       throw new Error("SubscriberSingleTopic requires 1 exact topic");
@@ -90,9 +88,7 @@ export class SubscriberMultiTopic extends Subscriber {
   constructor(...args) {
     super(...args);
     const exact = new Set(
-      this.topics.filter((t) => t.matchType !== "urlpattern").map((t) =>
-        t.match
-      ),
+      this.topics.filter((t) => t.matchType === "exact").map((t) => t.match),
     );
     if (exact.size !== this.topics.length || this.topics.length < 2) {
       throw new Error("SubscriberMultiTopic requires 2 or more exact topics");

@@ -10,11 +10,11 @@ export default {
       if (!topics.length) {
         return new Response("Not Found", { status: 404 });
       } else if (
-        topics.length === 1 && topics.every((t) => t.matchType !== "urlpattern")
+        topics.length === 1 && topics.every((t) => t.matchType === "exact")
       ) {
         const id = env.SINGLE_TOPIC_USE_CASE.idFromName(topics[0].match);
         return env.SINGLE_TOPIC_USE_CASE.get(id).fetch(request);
-      } else if (topics.every((t) => t.matchType !== "urlpattern")) {
+      } else if (topics.every((t) => t.matchType === "exact")) {
         const location = request.cf?.country || "global";
         const id = env.MULTI_TOPIC_USE_CASE.idFromName(
           `multi-topic-${location}`,
