@@ -12,19 +12,26 @@ export class Subscriber implements SubscriberStreamerLike {
   id: string;
   lastEventId: string;
   topics: Match[];
+  /**
+   * The faithful original matchers of the subscribe request, recovered from
+   * the `x-mercure-original-url` header when present; null when the request
+   * was not stamped (direct/cold DO access, tests).
+   */
+  originalTopics: Match[] | null;
   connected: Set<Match> = new Set();
 
   protected _channel: StreamerLike = new SseStreamer();
 
   constructor(
-    { id, lastEventId, topics }:
-      & Partial<Pick<SubscriberLike, "id" | "lastEventId">>
+    { id, lastEventId, topics, originalTopics }:
+      & Partial<Pick<SubscriberLike, "id" | "lastEventId" | "originalTopics">>
       & Required<Pick<SubscriberLike, "topics">> = { topics: [] },
     { ulid = _ulid }: { ulid?: () => string } = {},
   ) {
     this.id = id || ulid();
     this.lastEventId = lastEventId ?? null;
     this.topics = topics ?? [];
+    this.originalTopics = originalTopics ?? null;
   }
 
   get topic() {
@@ -64,10 +71,13 @@ export class Subscriber implements SubscriberStreamerLike {
     this: new (...args: any[]) => T,
     request: Request,
   ): Promise<T> {
-    const { lastEventId, topics } = parseGetRequest(request);
+    const { lastEventId, topics, originalTopics, subscriberId } =
+      parseGetRequest(request);
     return new this({
+      id: subscriberId ?? undefined,
       lastEventId: lastEventId === "earliest" ? "" : lastEventId,
       topics,
+      originalTopics,
     });
   }
 }

@@ -1,4 +1,21 @@
+import { monotonicUlid } from "@jsr/std__ulid";
 import { Match, MatchType, SseUpdatePost } from "./types.ts";
+
+/**
+ * Hub-assigned per-connection subscriber identity. Generated once per SSE
+ * connection by the entrypoint worker and propagated to every per-topic
+ * Durable Object via the forwarded request headers, so subscription records
+ * are keyed consistently (the "subscriber" identifier of the Mercure
+ * subscription API).
+ */
+export const SUBSCRIBER_ID_HEADER = "x-mercure-subscriber-id";
+
+/**
+ * The verbatim URL of the original subscribe request. Downstream use cases
+ * rewrite search params (e.g. replace matchers with concrete topics), so
+ * the faithful original matchers are only recoverable from this.
+ */
+export const ORIGINAL_URL_HEADER = "x-mercure-original-url";
 
 const matchExactKeys = [
   "topic",
@@ -13,16 +30,30 @@ const matchUrlPatternKeys = [
   "match_urlpattern[]",
 ];
 
-export function parseGetRequest(
-  request: Request,
-): { lastEventId: string | "earliest" | null; topics: Match[] } {
-  const url = new URL(request.url);
-  const lastEventId = url.searchParams.get("last_event_id") ??
-    url.searchParams.get("lastEventId") ??
-    url.searchParams.get("lastEventID") ??
-    request.headers.get("last-event-id");
+export type ParsedGetRequest = {
+  lastEventId: string | "earliest" | null;
+  /**
+   * The matchers of the inspected request. Downstream (per-topic DOs)
+   * receive a rewritten URL, where these matchers are the concrete topics
+   * that request was fanned out to.
+   */
+  topics: Match[];
+  /**
+   * The faithful original matchers, recovered from the
+   * `x-mercure-original-url` header when present (single-DO or served
+   * directly): null when absent.
+   */
+  originalTopics: Match[] | null;
+  /**
+   * The hub-assigned per-connection subscriber id from the
+   * `x-mercure-subscriber-id` header. Null when absent.
+   */
+  subscriberId: string | null;
+};
+
+function parseTopics(searchParams: URLSearchParams): Match[] {
   const topics: Match[] = [];
-  for (const [key, value] of url.searchParams.entries()) {
+  for (const [key, value] of searchParams.entries()) {
     if (topics.find((t) => t.match === value)) continue;
     if (matchExactKeys.includes(key)) {
       topics.push({ match: value, matchType: "exact" });
@@ -30,9 +61,26 @@ export function parseGetRequest(
       topics.push({ match: value, matchType: "urlpattern" });
     }
   }
+  return topics;
+}
+
+export function parseGetRequest(request: Request): ParsedGetRequest {
+  const url = new URL(request.url);
+  const lastEventId = url.searchParams.get("last_event_id") ??
+    url.searchParams.get("lastEventId") ??
+    url.searchParams.get("lastEventID") ??
+    request.headers.get("last-event-id");
+  let originalTopics: Match[] | null = null;
+  const originalUrl = request.headers.get(ORIGINAL_URL_HEADER);
+  if (originalUrl !== null) {
+    const originalMatch = parseTopics(new URL(originalUrl).searchParams);
+    if (originalMatch.length) originalTopics = originalMatch;
+  }
   return {
     lastEventId,
-    topics,
+    topics: parseTopics(url.searchParams),
+    originalTopics,
+    subscriberId: request.headers.get(SUBSCRIBER_ID_HEADER),
   };
 }
 
@@ -90,4 +138,19 @@ export function compileMatcher(matcher: Match): URLPattern | null {
     }
   }
   return matcher.pattern;
+}
+
+/**
+ * Stamps a GET (SSE subscribe) request with the per-connection subscriber
+ * id and the untouched original URL. Both headers are hub-controlled: any
+ * inbound values are stripped first, so a client can never spoof an
+ * identity or inject original matchers through them.
+ */
+export function stampConnectionHeaders(request: Request): Request {
+  const headers = new Headers(request.headers);
+  headers.delete(SUBSCRIBER_ID_HEADER);
+  headers.delete(ORIGINAL_URL_HEADER);
+  headers.set(SUBSCRIBER_ID_HEADER, monotonicUlid());
+  headers.set(ORIGINAL_URL_HEADER, request.url);
+  return new Request(request, { headers });
 }

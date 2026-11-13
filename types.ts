@@ -134,6 +134,14 @@ export interface SubscriberLike extends ClientLike {
    * - `null`: Receive all messages published from the exact moment the subscription was created.
    */
   lastEventId: string | null;
+
+  /**
+   * The faithful original matchers of the subscribe request, recovered from
+   * the `x-mercure-original-url` header when present, used for per-subscription
+   * recording. Null when the request was not stamped (direct/cold DO
+   * access, tests).
+   */
+  originalTopics?: Match[] | null;
 }
 
 export interface SubscriberStreamerLike extends SubscriberLike, StreamerLike {}

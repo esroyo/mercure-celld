@@ -1,4 +1,9 @@
-import { parseGetRequest, parsePostRequest } from "./utils.ts";
+import {
+  parseGetRequest,
+  parsePostRequest,
+  stampConnectionHeaders,
+} from "./utils.ts";
+export { ORIGINAL_URL_HEADER, SUBSCRIBER_ID_HEADER } from "./utils.ts";
 export { SingleTopicUseCase } from "./single_topic_use_case.ts";
 export { MultiTopicUseCase } from "./multi_topic_use_case.ts";
 export { PatternTopicUseCase } from "./pattern_topic_use_case.ts";
@@ -6,6 +11,7 @@ export { PatternTopicUseCase } from "./pattern_topic_use_case.ts";
 export default {
   async fetch(request: Request, env: Env) {
     if (request.method === "GET") {
+      request = stampConnectionHeaders(request);
       const { topics } = parseGetRequest(request);
       if (!topics.length) {
         return new Response("Not Found", { status: 404 });

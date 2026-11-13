@@ -1,5 +1,11 @@
-import { assertEquals } from "@std/assert";
-import { parseGetRequest, parsePostRequest } from "./utils.ts";
+import { assertEquals, assertNotEquals } from "@std/assert";
+import {
+  ORIGINAL_URL_HEADER,
+  parseGetRequest,
+  parsePostRequest,
+  stampConnectionHeaders,
+  SUBSCRIBER_ID_HEADER,
+} from "./utils.ts";
 
 Deno.test("[parseGetRequest] should default the topics value to empty array", async (_t) => {
   const request = new Request("http://localhost/");
@@ -202,4 +208,36 @@ Deno.test("[parsePostRequest] should take the topics value from topic body field
     match: "a",
     matchType: "exact",
   }, { match: "b", matchType: "exact" }]);
+});
+
+Deno.test("[stampConnectionHeaders] should stamp the subscriber id and the original url", async (_t) => {
+  const request = new Request("http://localhost/?topic=a");
+  const stamped = stampConnectionHeaders(request);
+  assertEquals(stamped.headers.get(SUBSCRIBER_ID_HEADER) !== null, true);
+  assertEquals(stamped.headers.get(ORIGINAL_URL_HEADER), "http://localhost/?topic=a");
+});
+
+Deno.test("[stampConnectionHeaders] should strip spoofed inbound hub headers", async (_t) => {
+  const request = new Request("http://localhost/?topic=a", {
+    headers: {
+      [SUBSCRIBER_ID_HEADER]: "spoofed",
+      [ORIGINAL_URL_HEADER]: "http://evil.example/?match=evil",
+    },
+  });
+  const stamped = stampConnectionHeaders(request);
+  assertNotEquals(stamped.headers.get(SUBSCRIBER_ID_HEADER), "spoofed");
+  assertEquals(stamped.headers.get(ORIGINAL_URL_HEADER), "http://localhost/?topic=a");
+  assertEquals(parseGetRequest(stamped).originalTopics, [{
+    match: "a",
+    matchType: "exact",
+  }]);
+});
+
+Deno.test("[stampConnectionHeaders] should stamp a fresh subscriber id on empty spoofed values", async (_t) => {
+  const request = new Request("http://localhost/?topic=a", {
+    headers: { [SUBSCRIBER_ID_HEADER]: "" },
+  });
+  const stamped = stampConnectionHeaders(request);
+  assertEquals(stamped.headers.get(SUBSCRIBER_ID_HEADER) !== null, true);
+  assertEquals(stamped.headers.get(SUBSCRIBER_ID_HEADER) !== "", true);
 });
