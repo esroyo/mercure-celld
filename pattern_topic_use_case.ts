@@ -1,7 +1,7 @@
-import { ActivityLike } from "./types.ts";
+import { TopicRepoLike } from "./types.ts";
 import { Publisher } from "./publisher.ts";
 import { SubscriberPatternTopic } from "./subscriber.ts";
-import { Activity } from "./activity.ts";
+import { TopicRepo } from "./topic_repo.ts";
 
 const params = [
   "topic",
@@ -15,7 +15,7 @@ const params = [
 ];
 
 export class PatternTopicUseCase {
-  activity: ActivityLike;
+  topicRepo: TopicRepoLike;
   subscribers = new Set<SubscriberPatternTopic>();
 
   protected _ctx: ConstructorParameters<typeof PatternTopicUseCase>[0];
@@ -27,7 +27,7 @@ export class PatternTopicUseCase {
   ) {
     this._ctx = ctx;
     this._env = env;
-    this.activity = new Activity({}, { db: this._env.DB });
+    this.topicRepo = new TopicRepo({ db: this._env.DB });
   }
 
   async fetch(request: Request) {
@@ -45,8 +45,17 @@ export class PatternTopicUseCase {
       { topic: SubscriberPatternTopic["topics"][number]; response: Response }
     >;
     const candidateTopics = isReplaying
-      ? (await this.activity.findTopics())
-        .map(({ topic }) => ({ match: topic }))
+      ? (await this.topicRepo.find({
+        where: {
+          // Only ULID lastEventIds ("#<ulid>") can cut candidates to topics
+          // whose newest update is strictly after the resume point
+          last_update_id: subscriber.lastEventId !== null &&
+              subscriber.lastEventId.startsWith("#")
+            ? { gt: subscriber.lastEventId.slice(1) }
+            : undefined,
+        },
+      }))
+        .map(({ topic }) => ({ match: topic, matchType: "exact" }))
         .filter((candidate) => subscriber.test(candidate.match))
       : [];
 

@@ -169,20 +169,125 @@ export interface TopicLike {
   findSseUpdate(filter?: SseUpdateFilterQuery): Promise<SseUpdateLike[]>;
 }
 
-type TopicActivityFilterQuery = {
+export type TopicRepoFilterQuery = {
   /**
-   * `gte` is a UTC "YYYY-MM-DD HH:MM:SS" string, compared lexically against
-   * SQLite CURRENT_TIMESTAMP values.
+   * `gt`/`gte` are ULIDs, compared lexically against stored first/last
+   * update ids.
    */
-  where?: { updated_at: { gte: string } };
+  where?: { last_update_id: { gt?: string; gte?: string } };
 };
 
 /**
- * Represents a Hub activity.
+ * A subscription record, as shaped for the future Mercure subscription API.
  */
-export interface ActivityLike {
-  update(options: { topic: string }): Promise<void>;
-  findTopics(filter?: TopicActivityFilterQuery): Promise<{ topic: string }[]>;
+export type SubscriptionRecord = {
+  /**
+   * The percent-encoded Mercure subscription id:
+   * "{match_type}/{match}/{subscriber}". Derived from the other fields.
+   */
+  subscriptionId: string;
+
+  /**
+   * The canonical topic of the recording Durable Object.
+   */
+  topic: string;
+
+  /**
+   * The matcher the subscriber registered.
+   */
+  match: string;
+  matchType: MatchType;
+
+  /**
+   * The hub-assigned identifier of the subscriber connection.
+   */
+  subscriberId: string;
+
+  /**
+   * UTC "YYYY-MM-DD HH:MM:SS" timestamp of the subscription's birth.
+   */
+  startedAt: string;
+};
+
+/**
+ * Represents the hub-wide publication ledger of per-topic Durable Objects,
+ * centralized in the D1 database (one topic_meta row per topic).
+ */
+export interface TopicRepoLike {
+  /**
+   * Records a publication: upserts the topic's ledger row (one per topic),
+   * refreshing `last_update_id` and incrementing the publication count.
+   * `updateId` is the hub-assigned ULID of the update.
+   */
+  record(options: { topic: string; updateId: string }): Promise<void>;
+
+  /**
+   * Releases `count` publications from the topic's ledger row after its
+   * Durable Object evicted them from the head of its history. When the
+   * topic's history is empty afterwards (`firstUpdateId` null), the topic
+   * no longer counts as active. The retained window
+   * [first_update_id, last_update_id] stays consistent: the new head also
+   * clamps `last_update_id` up from below.
+   */
+  release(options: {
+    topic: string;
+    count: number;
+    firstUpdateId: string | null;
+  }): Promise<void>;
+
+  /**
+   * Finds topics with retained publications (`publication_count > 0`).
+   * Released (empty) topics never match. `filter.where.last_update_id` cuts
+   * the set by update id: ULID ordering is chronological, so `gt` keeps
+   * only topics whose newest update is strictly after the given resume
+   * point, and `gte` keeps those at or after it.
+   */
+  find(
+    filter?: TopicRepoFilterQuery,
+  ): Promise<{ topic: string; firstUpdateId: string | null }[]>;
+}
+
+export type SubscriptionRepoFilterQuery = {
+  where?: { match?: string; subscriber_id?: string };
+};
+
+/**
+ * Represents the hub-wide subscription registry, centralized in the D1
+ * database (one subscription row per (match_type, match, subscriber, topic)).
+ * As in upstream Mercure the subscription entity itself is the
+ * (subscriber, matcher) pair — the rows are its per-topic fan-out
+ * connections, so grouping by (match_type, match) counts unique subscribers
+ * for the subscription API.
+ */
+export interface SubscriptionRepoLike {
+  /**
+   * Opens a subscription lifecycle for the given
+   * (match, matchType, subscriber) key on the concrete `topic`. Recording
+   * the same (topic-adjusted) key twice within one connection
+   * (per-topic DO fan-out) is a no-op, so `started_at` is never refreshed.
+   */
+  start(options: {
+    topic: string;
+    match: string;
+    matchType: MatchType;
+    subscriberId: string;
+  }): Promise<void>;
+
+  /**
+   * Terminates the (subscriberId, topic)-scoped subscription lifecycles by
+   * stamping `ended_at` on the rows, never deleting them. Every
+   * still-active subscription of the subscriber connection on the topic is
+   * stamped: subscriber ids are minted per connection and never reused, and
+   * each per-topic DO owns the rows of its own fan-out. Error-free to call
+   * more than once.
+   */
+  end(options: { subscriberId: string; topic: string }): Promise<void>;
+
+  /**
+   * Finds active subscriptions (`ended_at` null), optionally restricted to
+   * a given `match` and/or `subscriber_id`.
+   */
+  find(filter?: SubscriptionRepoFilterQuery): Promise<SubscriptionRecord[]>;
 }
 
 export type MatchType = "exact" | "urlpattern";

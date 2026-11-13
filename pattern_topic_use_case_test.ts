@@ -1,5 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { DatabaseSync } from "node:sqlite";
+import { ulid } from "@jsr/std__ulid";
 
 import { PatternTopicUseCase } from "./pattern_topic_use_case.ts";
 
@@ -24,22 +25,22 @@ type DoCall = { name: string; request: Request };
 
 function createEnv(handle: (name: string) => Response): {
   calls: DoCall[];
-  activityDb: DatabaseSync;
+  registryDb: DatabaseSync;
   env: Env;
 } {
   const calls: DoCall[] = [];
-  const activityDb = new DatabaseSync(":memory:");
+  const registryDb = new DatabaseSync(":memory:");
   const env = {
     DB: {
       exec: (query: string) => {
-        activityDb.exec(query);
+        registryDb.exec(query);
       },
       prepare: (query: string) => ({
         bind: (...bindings: unknown[]) => ({
           all: async () => ({
-            results: activityDb.prepare(query).all(...bindings),
+            results: registryDb.prepare(query).all(...bindings),
           }),
-          run: async () => activityDb.prepare(query).run(...bindings),
+          run: async () => registryDb.prepare(query).run(...bindings),
         }),
       }),
     },
@@ -53,22 +54,24 @@ function createEnv(handle: (name: string) => Response): {
       }),
     },
   } as unknown as Env;
-  return { calls, activityDb, env };
+  return { calls, registryDb, env };
 }
 
-function seedTopic(activityDb: DatabaseSync, topic: string, at?: string) {
-  activityDb.prepare(
-    at
-      ? `INSERT INTO topic_activity (topic_name, created_at, updated_at)
-           VALUES (?, '${at}', '${at}')`
-      : "INSERT INTO topic_activity (topic_name) VALUES (?)",
-  ).run(topic);
+/**
+ * Seeds the topic ledger. `atMs` defaults to "recent": absent, the topic is
+ * stamped with a cutoff-breaching ULID; pass `0` for a stale topic.
+ */
+function seedTopic(registryDb: DatabaseSync, topic: string, atMs = Date.now()) {
+  registryDb.prepare(
+    `INSERT INTO topic_meta (topic, first_update_id, last_update_id, publication_count)
+       VALUES (?, ?, ?, 1)`,
+  ).run(topic, ulid(atMs), ulid(atMs + 1));
 }
 
 const createRequest = (pattern: string, lastEventId?: string) =>
   new Request(
     `http://localhost/?match_urlpattern=${pattern}` +
-      (lastEventId ? `&last_event_id=${lastEventId}` : ""),
+      (lastEventId ? `&last_event_id=${encodeURIComponent(lastEventId)}` : ""),
   );
 
 Deno.test.each([
@@ -77,15 +80,15 @@ Deno.test.each([
 ])(
   "should immediately subscribe to pattern-matching active topics when replaying (%s)",
   async (_desc, lastEventId) => {
-    const { calls, activityDb, env } = createEnv(() =>
+    const { calls, registryDb, env } = createEnv(() =>
       createResponse(["id: 1\ndata: hi\n\n"])
     );
     const useCase = new PatternTopicUseCase(
       { id: { name: "pattern" } },
       env,
     );
-    seedTopic(activityDb, "/books/1");
-    seedTopic(activityDb, "/authors/2");
+    seedTopic(registryDb, "/books/1");
+    seedTopic(registryDb, "/authors/2");
 
     const response = await useCase.fetch(
       createRequest("/books/*", lastEventId),
@@ -102,12 +105,12 @@ Deno.test.each([
 );
 
 Deno.test("should not fetch active topics immediately when subscribing from now", async () => {
-  const { calls, activityDb, env } = createEnv(() =>
+  const { calls, registryDb, env } = createEnv(() =>
     createResponse(["id: 1\ndata: hi\n\n"])
   );
   const useCase = new PatternTopicUseCase({ id: { name: "pattern" } }, env);
-  seedTopic(activityDb, "/books/1");
-  seedTopic(activityDb, "/authors/2");
+  seedTopic(registryDb, "/books/1");
+  seedTopic(registryDb, "/authors/2");
 
   const response = await useCase.fetch(
     createRequest("/books/*"),
@@ -121,21 +124,22 @@ Deno.test("should not fetch active topics immediately when subscribing from now"
   assertEquals(subscriber.connected.size, 0);
 });
 
-Deno.test("should ignore stale topic activity when replaying", async () => {
-  const { calls, activityDb, env } = createEnv(() => createResponse([]));
+Deno.test("should ignore topics with no update after the resume point when replaying", async () => {
+  const { calls, registryDb, env } = createEnv(() => createResponse([]));
   const useCase = new PatternTopicUseCase({ id: { name: "pattern" } }, env);
-  seedTopic(activityDb, "/books/1");
-  seedTopic(activityDb, "/books/0", "2000-01-01 00:00:00");
+  seedTopic(registryDb, "/books/1");
+  seedTopic(registryDb, "/books/0", 0);
 
-  await useCase.fetch(createRequest("/books/*", "earliest"));
+  const resumeId = ulid(Date.now() - 60 * 1000);
+  await useCase.fetch(createRequest("/books/*", `#${resumeId}`));
 
   assertEquals(calls.map((call) => call.name), ["/books/1"]);
 });
 
 Deno.test("should not fetch active topics when none match the urlpattern", async () => {
-  const { calls, activityDb, env } = createEnv(() => createResponse([]));
+  const { calls, registryDb, env } = createEnv(() => createResponse([]));
   const useCase = new PatternTopicUseCase({ id: { name: "pattern" } }, env);
-  seedTopic(activityDb, "/books/1");
+  seedTopic(registryDb, "/books/1");
 
   const response = await useCase.fetch(
     createRequest("/authors/*", "earliest"),
@@ -147,14 +151,14 @@ Deno.test("should not fetch active topics when none match the urlpattern", async
 });
 
 Deno.test("should propagate a failing single-topic response before wiring any connect", async () => {
-  const { calls, activityDb, env } = createEnv((name) =>
+  const { calls, registryDb, env } = createEnv((name) =>
     name === "/books/9"
       ? new Response("topic broke", { status: 503 })
       : createResponse(["id: 1\ndata: a\n\n"])
   );
   const useCase = new PatternTopicUseCase({ id: { name: "pattern" } }, env);
-  seedTopic(activityDb, "/books/1");
-  seedTopic(activityDb, "/books/9");
+  seedTopic(registryDb, "/books/1");
+  seedTopic(registryDb, "/books/9");
 
   const response = await useCase.fetch(
     createRequest("/books/*", "earliest"),
@@ -166,15 +170,15 @@ Deno.test("should propagate a failing single-topic response before wiring any co
 });
 
 Deno.test("should fail before wiring any connect when there is a network error", async () => {
-  const { activityDb, env } = createEnv((name) => {
+  const { registryDb, env } = createEnv((name) => {
     if (name === "/books/9") {
       throw new TypeError("Network request failed");
     }
     return createResponse(["id: 1\ndata: a\n\n"]);
   });
   const useCase = new PatternTopicUseCase({ id: { name: "pattern" } }, env);
-  seedTopic(activityDb, "/books/1");
-  seedTopic(activityDb, "/books/9");
+  seedTopic(registryDb, "/books/1");
+  seedTopic(registryDb, "/books/9");
 
   const response = await useCase.fetch(
     createRequest("/books/*", "earliest"),
@@ -185,9 +189,9 @@ Deno.test("should fail before wiring any connect when there is a network error",
 });
 
 Deno.test("should forward headers, method, signal and match param to single-topic DO fetches", async () => {
-  const { calls, activityDb, env } = createEnv(() => createResponse([]));
+  const { calls, registryDb, env } = createEnv(() => createResponse([]));
   const useCase = new PatternTopicUseCase({ id: { name: "pattern" } }, env);
-  seedTopic(activityDb, "/books/1");
+  seedTopic(registryDb, "/books/1");
 
   const controller = new AbortController();
   const request = new Request(
@@ -218,9 +222,9 @@ Deno.test("should forward headers, method, signal and match param to single-topi
 });
 
 Deno.test("should unsubscribe if stream closes", async () => {
-  const { activityDb, env } = createEnv(() => createResponse([]));
+  const { registryDb, env } = createEnv(() => createResponse([]));
   const useCase = new PatternTopicUseCase({ id: { name: "pattern" } }, env);
-  seedTopic(activityDb, "/books/1");
+  seedTopic(registryDb, "/books/1");
 
   const response = await useCase.fetch(
     createRequest("/books/*", "earliest"),

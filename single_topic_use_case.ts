@@ -1,24 +1,28 @@
 import type {
-  ActivityLike,
   StreamerLike,
   SubscriberStreamerLike,
+  SubscriptionRepoLike,
   TopicLike,
+  TopicRepoLike,
 } from "./types.ts";
 import { SseUpdate } from "./sse_update.ts";
 import { Publisher } from "./publisher.ts";
 import { SubscriberSingleTopic } from "./subscriber.ts";
+import { matchesTopic } from "./utils.ts";
 import { Topic } from "./topic.ts";
 import { SseStreamer } from "./sse_streamer.ts";
-import { Activity } from "./activity.ts";
+import { TopicRepo } from "./topic_repo.ts";
+import { SubscriptionRepo } from "./subscription_repo.ts";
 
 export class SingleTopicUseCase {
-  activity: ActivityLike;
+  subscriptionRepo: SubscriptionRepoLike;
   channel: Record<"private" | "public", StreamerLike> = {
     private: new SseStreamer(),
     public: new SseStreamer(),
   };
   subscribers: Set<SubscriberStreamerLike> = new Set();
   topic: TopicLike;
+  topicRepo: TopicRepoLike;
 
   protected _ctx: ConstructorParameters<typeof SingleTopicUseCase>[0];
   protected _env: ConstructorParameters<typeof SingleTopicUseCase>[1];
@@ -32,7 +36,10 @@ export class SingleTopicUseCase {
     this.topic = new Topic({ name: this._ctx.id.name }, {
       sql: ctx.storage.sql,
     });
-    this.activity = new Activity({}, {
+    this.topicRepo = new TopicRepo({
+      db: env.DB,
+    });
+    this.subscriptionRepo = new SubscriptionRepo({
       db: env.DB,
     });
   }
@@ -70,7 +77,7 @@ export class SingleTopicUseCase {
       }
       await Promise.all([
         this.topic.addSseUpdate(update),
-        this.activity.update({ topic: this.topic.name }),
+        this.topicRepo.record({ topic: this.topic.name, updateId: update.id }),
       ]);
       const channelName = update.private ? "private" : "public";
       await this.channel[channelName].emit(update.toString());
@@ -92,6 +99,22 @@ export class SingleTopicUseCase {
     const isAuthorized = await subscriber.isAuthorized({
       topic: this.topic.name,
     });
+    // Every subscriber is recorded (authorization only gates private
+    // delivery): one subscription row per original matcher that actually
+    // matches this DO's canonical topic — the honest per-topic subset of the
+    // (subscriber, matcher) subscription group — keyed into the registry, so
+    // the future subscription API can be served from it.
+    const matchedTopics = (subscriber.originalTopics ?? subscriber.topics)
+      .filter((t) => matchesTopic(t, this.topic.name));
+    await Promise.all(
+      matchedTopics.map((originalTopic) =>
+        this.subscriptionRepo.start({
+          ...originalTopic,
+          topic: this.topic.name,
+          subscriberId: subscriber.id,
+        })
+      ),
+    );
     if (isAuthorized) {
       subscriber.take(this.channel.private.getReadableStream());
     }
@@ -101,6 +124,10 @@ export class SingleTopicUseCase {
 
     subscriber.closed.catch(() => {
       this.subscribers.delete(subscriber);
+      this.subscriptionRepo.end({
+        subscriberId: subscriber.id,
+        topic: this.topic.name,
+      }).catch(() => {});
     });
 
     if (subscriber.lastEventId !== null) {

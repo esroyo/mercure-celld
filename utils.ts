@@ -17,6 +17,22 @@ export const SUBSCRIBER_ID_HEADER = "x-mercure-subscriber-id";
  */
 export const ORIGINAL_URL_HEADER = "x-mercure-original-url";
 
+/**
+ * Builds the Mercure-style subscription id:
+ * percent-encoded "{match_type}/{match}/{subscriber}".
+ */
+export function buildSubscriptionId(
+  { matchType, match, subscriber }: {
+    matchType: MatchType;
+    match: string;
+    subscriber: string;
+  },
+): string {
+  return `${encodeURIComponent(matchType)}/${encodeURIComponent(match)}/${
+    encodeURIComponent(subscriber)
+  }`;
+}
+
 const matchExactKeys = [
   "topic",
   "match",
