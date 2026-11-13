@@ -5,7 +5,7 @@ import type {
   SubscriberLike,
   SubscriberStreamerLike,
 } from "./types.ts";
-import { parseGetRequest } from "./utils.ts";
+import { compileMatcher, matchesTopic, parseGetRequest } from "./utils.ts";
 import { SseStreamer } from "./sse_streamer.ts";
 
 export class Subscriber implements SubscriberStreamerLike {
@@ -96,16 +96,7 @@ export class SubscriberMultiTopic extends Subscriber {
   }
 }
 
-/**
- * Synthetic hub URL used as the base for evaluating relative URLPattern
- * matchers and relative topics. The hub URL is not configurable yet; swap
- * this constant for the configured hub URL when it lands.
- */
-const HUB_BASE_URL = new URL("http://localhost/.well-known/mercure");
-
 export class SubscriberPatternTopic extends Subscriber {
-  protected _patterns: URLPattern[];
-
   constructor(...args) {
     super(...args);
     const pattern = new Set(
@@ -118,26 +109,21 @@ export class SubscriberPatternTopic extends Subscriber {
         "SubscriberPatternTopic requires 1 or more urlpattern topics",
       );
     }
-    this._patterns = this.topics.map((t) =>
-      new URLPattern(t.match, HUB_BASE_URL.href)
-    );
+    // Reject un-compilable patterns at construction (subscribe time),
+    // mirroring upstream's fail-fast: pre-warm the lazy compile.
+    for (const t of this.topics) {
+      if (compileMatcher(t) === null) {
+        throw new TypeError("Invalid urlpattern topic matcher");
+      }
+    }
   }
 
   /**
    * Tests whether the given topic matches any of the subscriber's
-   * urlpattern patterns. Patterns and topics are evaluated per the
-   * URL Pattern Living Standard: a topic matches only if the pattern
-   * accepts the topic string as a URL (+HUB_BASE_URL as the base for
-   * relative references). A topic that cannot be parsed as a URL
-   * reference against the hub URL never matches.
+   * urlpattern matchers. Patterns are compiled once at construction and
+   * memoized on the matcher value (see compileMatcher).
    */
   test(topic: string): boolean {
-    try {
-      return this._patterns.some((pattern) =>
-        pattern.test(topic, HUB_BASE_URL.href)
-      );
-    } catch {
-      return false;
-    }
+    return this.topics.some((t) => matchesTopic(t, topic));
   }
 }

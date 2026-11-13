@@ -186,6 +186,16 @@ export type Match = {
    * `{ match }` matcher.
    */
   matchType: MatchType;
+  /**
+   * Lazily compiled URLPattern for urlpattern matchers, memoized on the
+   * value at first compile against the hub base (see compileMatcher in
+   * utils.ts): once per connection, so the compile cost is paid once.
+   * Null for patterns that cannot compile: SubscriberPatternTopic
+   * rejects them at construction, and elsewhere a broken pattern never
+   * matches instead of failing the connection. Never set for exact
+   * matchers.
+   */
+  pattern?: URLPattern | null;
 };
 
 export interface StreamerLike {

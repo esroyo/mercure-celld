@@ -55,3 +55,39 @@ export async function parsePostRequest(
     type: formData.get("type"),
   } as SseUpdatePost;
 }
+
+/**
+ * Synthetic hub URL used as the base for evaluating relative URLPattern
+ * matchers and relative topics. The hub URL is not configurable yet; swap
+ * this constant for the configured hub URL when it lands.
+ */
+const HUB_BASE_URL = new URL("http://localhost/.well-known/mercure");
+
+export function matchesTopic(matcher: Match, topic: string): boolean {
+  const { match, matchType } = matcher;
+  if (matchType !== "urlpattern") return match === topic;
+  const pattern = compileMatcher(matcher);
+  if (pattern === null) return false;
+  try {
+    return pattern.test(topic, HUB_BASE_URL.href);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Compiles a urlpattern matcher's pattern against the hub base, memoizing
+ * the compiled URLPattern on the matcher value: once per connection, so
+ * the compile cost is paid once. Returns null for patterns that cannot
+ * compile — callers decide the failure semantics.
+ */
+export function compileMatcher(matcher: Match): URLPattern | null {
+  if (matcher.pattern === undefined) {
+    try {
+      matcher.pattern = new URLPattern(matcher.match, HUB_BASE_URL.href);
+    } catch {
+      matcher.pattern = null;
+    }
+  }
+  return matcher.pattern;
+}
