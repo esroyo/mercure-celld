@@ -3,6 +3,7 @@ import {
   ORIGINAL_URL_HEADER,
   parseGetRequest,
   parsePostRequest,
+  scopeRequest,
   stampConnectionHeaders,
   SUBSCRIBER_ID_HEADER,
 } from "./utils.ts";
@@ -214,7 +215,10 @@ Deno.test("[stampConnectionHeaders] should stamp the subscriber id and the origi
   const request = new Request("http://localhost/?topic=a");
   const stamped = stampConnectionHeaders(request);
   assertEquals(stamped.headers.get(SUBSCRIBER_ID_HEADER) !== null, true);
-  assertEquals(stamped.headers.get(ORIGINAL_URL_HEADER), "http://localhost/?topic=a");
+  assertEquals(
+    stamped.headers.get(ORIGINAL_URL_HEADER),
+    "http://localhost/?topic=a",
+  );
 });
 
 Deno.test("[stampConnectionHeaders] should strip spoofed inbound hub headers", async (_t) => {
@@ -226,7 +230,10 @@ Deno.test("[stampConnectionHeaders] should strip spoofed inbound hub headers", a
   });
   const stamped = stampConnectionHeaders(request);
   assertNotEquals(stamped.headers.get(SUBSCRIBER_ID_HEADER), "spoofed");
-  assertEquals(stamped.headers.get(ORIGINAL_URL_HEADER), "http://localhost/?topic=a");
+  assertEquals(
+    stamped.headers.get(ORIGINAL_URL_HEADER),
+    "http://localhost/?topic=a",
+  );
   assertEquals(parseGetRequest(stamped).originalTopics, [{
     match: "a",
     matchType: "exact",
@@ -240,4 +247,37 @@ Deno.test("[stampConnectionHeaders] should stamp a fresh subscriber id on empty 
   const stamped = stampConnectionHeaders(request);
   assertEquals(stamped.headers.get(SUBSCRIBER_ID_HEADER) !== null, true);
   assertEquals(stamped.headers.get(SUBSCRIBER_ID_HEADER) !== "", true);
+});
+
+Deno.test("[scopeRequest] should create a new request", async (_t) => {
+  const request = stampConnectionHeaders(
+    new Request("http://localhost/?match_urlpattern=%2Fbooks%2F*"),
+  );
+  const targetTopic = { match: "/books/1", matchType: "exact" } as const;
+  const scopedRequest = scopeRequest(request, targetTopic);
+  assertNotEquals(request, scopedRequest);
+
+  const parsed = parseGetRequest(scopedRequest);
+
+  assertEquals(parsed.topics.length, 1, "should narrow to a single topic");
+  assertEquals(
+    parsed.topics[0].match,
+    targetTopic.match,
+    "should narrow to the given target topic",
+  );
+  assertEquals(
+    Array.from(request.headers.entries()),
+    Array.from(scopedRequest.headers.entries()),
+    "should keep all the original headers",
+  );
+  assertEquals(
+    request.method,
+    scopedRequest.method,
+    "should keep the original METHOD",
+  );
+  assertEquals(
+    request.signal,
+    scopedRequest.signal,
+    "should thread the same signal instance",
+  );
 });

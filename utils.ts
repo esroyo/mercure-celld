@@ -33,18 +33,16 @@ export function buildSubscriptionId(
   }`;
 }
 
-const matchExactKeys = [
-  "topic",
-  "match",
-  "match_exact",
-  "topic[]",
-  "match[]",
-  "match_exact[]",
-];
-const matchUrlPatternKeys = [
-  "match_urlpattern",
-  "match_urlpattern[]",
-];
+const params: Record<string, MatchType> = {
+  "topic": "exact",
+  "match": "exact",
+  "match_exact": "exact",
+  "topic[]": "exact",
+  "match[]": "exact",
+  "match_exact[]": "exact",
+  "match_urlpattern": "urlpattern",
+  "match_urlpattern[]": "urlpattern",
+};
 
 export type ParsedGetRequest = {
   lastEventId: string | "earliest" | null;
@@ -71,10 +69,9 @@ function parseTopics(searchParams: URLSearchParams): Match[] {
   const topics: Match[] = [];
   for (const [key, value] of searchParams.entries()) {
     if (topics.find((t) => t.match === value)) continue;
-    if (matchExactKeys.includes(key)) {
-      topics.push({ match: value, matchType: "exact" });
-    } else if (matchUrlPatternKeys.includes(key)) {
-      topics.push({ match: value, matchType: "urlpattern" });
+    const matchType = params[key];
+    if (matchType) {
+      topics.push({ match: value, matchType });
     }
   }
   return topics;
@@ -169,4 +166,20 @@ export function stampConnectionHeaders(request: Request): Request {
   headers.set(SUBSCRIBER_ID_HEADER, monotonicUlid());
   headers.set(ORIGINAL_URL_HEADER, request.url);
   return new Request(request, { headers });
+}
+
+export function scopeRequest(
+  request: Request,
+  topic: { match: string; matchType: "exact" },
+): Request {
+  const singleTopicUrl = new URL(request.url);
+  for (const param of Object.keys(params)) {
+    singleTopicUrl.searchParams.delete(param);
+  }
+  singleTopicUrl.searchParams.set("match", topic.match);
+  return new Request(singleTopicUrl, {
+    headers: request.headers,
+    method: request.method,
+    signal: request.signal,
+  });
 }

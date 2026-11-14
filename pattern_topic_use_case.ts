@@ -1,18 +1,7 @@
 import { TopicRepoLike } from "./types.ts";
-import { Publisher } from "./publisher.ts";
 import { SubscriberPatternTopic } from "./subscriber.ts";
 import { TopicRepo } from "./topic_repo.ts";
-
-const params = [
-  "topic",
-  "match",
-  "match_exact",
-  "topic[]",
-  "match[]",
-  "match_exact[]",
-  "match_urlpattern",
-  "match_urlpattern[]",
-];
+import { scopeRequest } from "./utils.ts";
 
 export class PatternTopicUseCase {
   topicRepo: TopicRepoLike;
@@ -55,25 +44,19 @@ export class PatternTopicUseCase {
             : undefined,
         },
       }))
-        .map(({ topic }) => ({ match: topic, matchType: "exact" }))
+        .map(({ topic }) => ({ match: topic, matchType: "exact" as const }))
         .filter((candidate) => subscriber.test(candidate.match))
       : [];
 
     try {
       upstreamResponses = await Promise.all(
         candidateTopics.map(async (topic) => {
-          const singleTopicUrl = new URL(request.url);
-          for (const param of params) singleTopicUrl.searchParams.delete(param);
-          singleTopicUrl.searchParams.set("match", topic.match);
+          const scopedRequest = scopeRequest(request, topic);
           const id = this._env.SINGLE_TOPIC_USE_CASE.idFromName(topic.match);
           return {
             topic,
             response: await this._env.SINGLE_TOPIC_USE_CASE.get(id).fetch(
-              new Request(singleTopicUrl, {
-                headers: request.headers,
-                method: request.method,
-                signal: request.signal,
-              }),
+              scopedRequest,
             ),
           };
         }),
