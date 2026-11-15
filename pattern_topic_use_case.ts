@@ -1,7 +1,8 @@
 import { TopicRepoLike } from "./types.ts";
 import { SubscriberPatternTopic } from "./subscriber.ts";
 import { TopicRepo } from "./topic_repo.ts";
-import { scopeRequest } from "./utils.ts";
+import { ORIGINAL_URL_HEADER, scopeRequest } from "./utils.ts";
+import { Publisher } from "./publisher.ts";
 
 export class PatternTopicUseCase {
   topicRepo: TopicRepoLike;
@@ -11,7 +12,7 @@ export class PatternTopicUseCase {
   protected _env: ConstructorParameters<typeof PatternTopicUseCase>[1];
 
   constructor(
-    ctx: Pick<DurableObjectState, "id">,
+    ctx: { id: { name: string } },
     env: Pick<Env, "DB" | "SINGLE_TOPIC_USE_CASE">,
   ) {
     this._ctx = ctx;
@@ -85,7 +86,7 @@ export class PatternTopicUseCase {
     for (const { topic, response } of upstreamResponses) {
       if (response.body) {
         subscriber.take(response.body);
-        subscriber.connected.add(topic);
+        subscriber.connected.add(topic.match);
       }
     }
 
@@ -99,18 +100,61 @@ export class PatternTopicUseCase {
   }
 
   async post(request: Request) {
-    /*
     const publisher = await Publisher.from(request);
-    for (const pubTopic of publisher.topics) {
-      for (const subscriber of this.subscribers) {
-        for (const subTopic of subscriber.topics) {
-          if (subTopic.test(pubTopic)) {
-            subscriber.connect(topic, xxx);
-          }
-        }
-      }
+    if (publisher.topics.length !== 1) {
+      return new Response("Bad Request", { status: 400 });
     }
-  */
+    const topic = publisher.topics[0];
+    const results: Array<
+      Promise<{
+        subscriber: SubscriberPatternTopic;
+        response: Response | null;
+        error: unknown;
+      }>
+    > = [];
+    for (const subscriber of this.subscribers) {
+      if (
+        subscriber.connected.has(topic.match) ||
+        !subscriber.test(topic.match) ||
+        !subscriber.originalRequest
+      ) continue;
+      // Optimistic marking must stay in the same synchronous block as the
+      // guard, or a concurrent publish could double-connect.
+      subscriber.connected.add(topic.match);
+      results.push((async () => {
+        const scopedRequest = scopeRequest(subscriber.originalRequest, topic);
+        const id = this._env.SINGLE_TOPIC_USE_CASE.idFromName(topic.match);
+        try {
+          return {
+            subscriber,
+            response: await this._env.SINGLE_TOPIC_USE_CASE.get(id).fetch(
+              scopedRequest,
+            ),
+            error: null,
+          };
+        } catch (error) {
+          return { subscriber, response: null, error };
+        }
+      })());
+    }
+    const settled = await Promise.all(results);
+
+    // Failed connects abort the subscriber (removed via its `closed`
+    // handler) rather than failing the POST: the malfunctioning topic DO
+    // fails again at the subsequent single-topic publish phase.
+    for (const { subscriber, response, error } of settled) {
+      if (response && response.ok && response.body) {
+        subscriber.take(response.body);
+        continue;
+      }
+      if (response) {
+        void response.body?.cancel().catch(() => {});
+      }
+      subscriber.abort(
+        error ?? new Error(`Connect failed: ${response?.status}`),
+      );
+    }
+
     return new Response(null, { status: 204 });
   }
 }
