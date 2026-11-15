@@ -11,7 +11,7 @@
     "bindings": [
       { "name": "SINGLE_TOPIC_USE_CASE", "class_name": "SingleTopicUseCase" },
       { "name": "MULTI_TOPIC_USE_CASE", "class_name": "MultiTopicUseCase" },
-      { "name": "PATTERN_TOPIC_USE_CASE", "class_name": "PatternTopicUseCase" },
+      { "name": "PATTERN_TOPIC_USE_CASE", "class_name": "PatternTopicUseCase" }
     ]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MercureCelld"] }]

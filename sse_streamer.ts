@@ -90,9 +90,17 @@ export class SseStreamer implements StreamerLike {
     this._upstreams.add(upstream);
     const controller = new AbortController();
     this.closed.catch(() => controller.abort());
-    const textUpstream = upstream.pipeThrough(new TextDecoderStream(), {
-      signal: controller.signal,
-    });
+    // workers-types' global TextDecoderStream declares its writable as
+    // WritableStream<BufferSource>, which is not assignable to Deno's
+    // ReadableWritablePair<string, Uint8Array>. Cast to the pair shape
+    // pipeThrough expects so inference keeps the ReadableStream<string>.
+    const textUpstream = upstream.pipeThrough(
+      new TextDecoderStream() as unknown as ReadableWritablePair<
+        string,
+        Uint8Array<ArrayBufferLike>
+      >,
+      { signal: controller.signal },
+    );
     let buffer = "";
     try {
       for await (const chunk of textUpstream) {

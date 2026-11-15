@@ -42,7 +42,10 @@ function createReader(
   options: { preventCancel?: boolean } = {},
 ) {
   return streamer.getReadableStream(options).pipeThrough(
-    new TextDecoderStream(),
+    new TextDecoderStream() as unknown as ReadableWritablePair<
+      string,
+      Uint8Array<ArrayBufferLike>
+    >,
   ).getReader();
 }
 

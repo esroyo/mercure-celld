@@ -45,7 +45,12 @@ function createEnv(): {
 
 const STEP_TIMEOUT = 250;
 function createReader(stream: ReadableStream) {
-  return stream.pipeThrough(new TextDecoderStream()).getReader();
+  return stream.pipeThrough(
+    new TextDecoderStream() as unknown as ReadableWritablePair<
+      string,
+      Uint8Array<ArrayBufferLike>
+    >,
+  ).getReader();
 }
 
 function readChunk(

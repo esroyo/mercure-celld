@@ -1,5 +1,5 @@
 {
-	"compilerOptions": {
-		"types": ["./worker-configuration.d.ts"]
-	}
+  "compilerOptions": {
+    "types": ["./env.d.ts"]
+  }
 }
