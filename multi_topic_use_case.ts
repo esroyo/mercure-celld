@@ -1,4 +1,5 @@
 import { SubscriberMultiTopic } from "./subscriber.ts";
+import { scopeRequest } from "./utils.ts";
 
 export class MultiTopicUseCase {
   subscribers: Set<SubscriberMultiTopic> = new Set();
@@ -28,17 +29,15 @@ export class MultiTopicUseCase {
     try {
       upstreamResponses = await Promise.all(
         candidateTopics.map(async (topic) => {
-          const singleTopicUrl = new URL(request.url);
-          singleTopicUrl.searchParams.set("match", topic.match);
+          const scopedRequest = scopeRequest(request, {
+            match: topic.match,
+            matchType: "exact",
+          });
           const id = this._env.SINGLE_TOPIC_USE_CASE.idFromName(topic.match);
           return {
             topic,
             response: await this._env.SINGLE_TOPIC_USE_CASE.get(id).fetch(
-              new Request(singleTopicUrl, {
-                headers: request.headers,
-                method: request.method,
-                signal: request.signal,
-              }),
+              scopedRequest,
             ),
           };
         }),
@@ -67,7 +66,7 @@ export class MultiTopicUseCase {
     for (const { topic, response } of upstreamResponses) {
       if (response.body) {
         subscriber.take(response.body);
-        subscriber.connected.add(topic);
+        subscriber.connected.add(topic.match);
       }
     }
 

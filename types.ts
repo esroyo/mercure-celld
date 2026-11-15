@@ -4,7 +4,7 @@ export type SseUpdatePost = {
    * first occurrence is the canonical topic, any others are
    * alternate topics.
    */
-  topics: Match[];
+  topics: { match: string; matchType: "exact" }[];
 
   /**
    * Payload of the update. Anything you want: JSON, HTML, JSON Patch, plain text.
@@ -134,6 +134,8 @@ export interface SubscriberLike extends ClientLike {
    * - `null`: Receive all messages published from the exact moment the subscription was created.
    */
   lastEventId: string | null;
+
+  originalRequest?: Request | null;
 
   /**
    * The faithful original matchers of the subscribe request, recovered from

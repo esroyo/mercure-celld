@@ -18,28 +18,28 @@ function createResponse(frames: string[]): Response {
   });
 }
 
-type DoCall = { name: string; request: Request };
+type DoFetch = { name: string; request: Request };
 
 function createEnv(
   handle: (name: string) => Response,
-): { calls: DoCall[]; env: Env } {
-  const calls: DoCall[] = [];
+): { fetches: DoFetch[]; env: Env } {
+  const fetches: DoFetch[] = [];
   const env = {
     SINGLE_TOPIC_USE_CASE: {
       idFromName: (name: string) => ({ name }),
       get: (id: { name: string }) => ({
         fetch: (request: Request) => {
-          calls.push({ name: id.name, request });
+          fetches.push({ name: id.name, request });
           return handle(id.name);
         },
       }),
     },
   } as unknown as Env;
-  return { calls, env };
+  return { fetches, env };
 }
 
 Deno.test("should wire exactly one connect per unique match", async () => {
-  const { calls, env } = createEnv(() =>
+  const { fetches, env } = createEnv(() =>
     createResponse(["id: 1\ndata: hi\n\n"])
   );
   const useCase = new MultiTopicUseCase({}, env);
@@ -51,7 +51,7 @@ Deno.test("should wire exactly one connect per unique match", async () => {
   assertEquals(subscriber.connected.size, subscriber.topics.length);
   assertEquals(response.headers.get("content-type"), "text/event-stream");
   assertEquals(
-    calls.map((c) => c.name),
+    fetches.map((fetch) => fetch.name),
     ["a", "b"],
     "should fetch single-topic DO once per unique match",
   );
@@ -87,7 +87,7 @@ Deno.test("should fail before wiring any connect when there is a network error",
 });
 
 Deno.test("should forward headers, method, signal and match param to single-topic DO fetches", async () => {
-  const { calls, env } = createEnv(() => createResponse([]));
+  const { fetches, env } = createEnv(() => createResponse([]));
   const useCase = new MultiTopicUseCase({}, env);
   const controller = new AbortController();
   const request = new Request("http://localhost/sub?match=a&match=b", {
@@ -98,25 +98,25 @@ Deno.test("should forward headers, method, signal and match param to single-topi
   await useCase.fetch(request);
   const [subscriber] = Array.from(useCase.subscribers.entries())[0];
 
-  assertEquals(calls.length, 2);
-  calls.forEach((call, idx) => {
+  assertEquals(fetches.length, 2);
+  fetches.forEach((fetch, idx) => {
     assertEquals(
-      new URL(call.request.url).searchParams.get("match"),
+      new URL(fetch.request.url).searchParams.get("match"),
       subscriber.topics[idx].match,
     );
     assertEquals(
-      call.request.headers.get("authorization"),
+      fetch.request.headers.get("authorization"),
       "Bearer token",
     );
-    assertEquals(call.request.method, "GET");
+    assertEquals(fetch.request.method, "GET");
     // Deno reconstructs the signal object through Request construction, so identity
     // is not preserved; the teardown contract is abort propagation.
-    assert(!call.request.signal.aborted);
+    assert(!fetch.request.signal.aborted);
   });
 
   controller.abort();
-  await new Promise((resolve) => queueMicrotask(resolve));
-  calls.forEach((call) => {
-    assertEquals(call.request.signal.aborted, true);
+  await new Promise<void>((resolve) => queueMicrotask(() => resolve()));
+  fetches.forEach((fetch) => {
+    assertEquals(fetch.request.signal.aborted, true);
   });
 });
