@@ -199,6 +199,29 @@ Deno.test("[parsePostRequest] should take the topics value from topic body field
   }]);
 });
 
+Deno.test("[parsePostRequest] should accept a content type with parameters", async (_t) => {
+  const request = new Request("http://localhost/", {
+    body: new URLSearchParams([["topic", "a"]]),
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+    },
+    method: "POST",
+  });
+  assertEquals((await parsePostRequest(request)).topics, [{
+    match: "a",
+    matchType: "exact",
+  }]);
+});
+
+Deno.test("[parsePostRequest] should reject a non-form content type", async (_t) => {
+  const request = new Request("http://localhost/", {
+    body: new URLSearchParams([["topic", "a"]]),
+    headers: { "Content-Type": "application/json" },
+    method: "POST",
+  });
+  assertEquals(await parsePostRequest(request), null);
+});
+
 Deno.test("[parsePostRequest] should take the topics value from topic body fields", async (_t) => {
   const request = new Request("http://localhost/", {
     body: new URLSearchParams([["topic", "a"], ["topic", "b"]]),

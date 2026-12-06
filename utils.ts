@@ -100,9 +100,8 @@ export function parseGetRequest(request: Request): ParsedGetRequest {
 export async function parsePostRequest(
   request: Request,
 ): Promise<SseUpdatePost | null> {
-  if (
-    request.headers.get("content-type") !== "application/x-www-form-urlencoded"
-  ) return null;
+  const contentType = request.headers.get("content-type")?.split(";")[0].trim();
+  if (contentType !== "application/x-www-form-urlencoded") return null;
   const formData = await request.formData();
   return {
     id: formData.get("id"),
