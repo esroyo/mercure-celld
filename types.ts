@@ -152,7 +152,7 @@ export interface SubscriberStreamerLike extends SubscriberLike, StreamerLike {}
  * Represents a publisher's state and details for a specific topic.
  */
 export interface PublisherLike extends ClientLike {
-  body: SseUpdatePost;
+  content: SseUpdatePost;
 }
 
 type SseUpdateFilterQuery = {

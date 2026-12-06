@@ -32,15 +32,15 @@ export default {
       }
     }
     if (request.method === "POST") {
-      const body = await parsePostRequest(request);
-      const responses = await Promise.all(body.topics.map(async ({ match }) => {
+      const content = await parsePostRequest(request);
+      const responses = await Promise.all(content.topics.map(async ({ match }) => {
         const id = env.SINGLE_TOPIC_USE_CASE.idFromName(match);
         const clone = new URLSearchParams(
-          body.data.map((value) => ["data", value]),
+          content.data.map((value) => ["data", value]),
         );
         clone.append("topic", match);
         for (const key of ["id", "private", "retry", "type"]) {
-          const value = body[key];
+          const value = content[key];
           if (value) clone.append(key, value);
         }
         return await env.SINGLE_TOPIC_USE_CASE.get(id).fetch(

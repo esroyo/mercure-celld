@@ -68,7 +68,7 @@ export class SingleTopicUseCase {
   async post(request: Request) {
     try {
       const publisher = await Publisher.from(request);
-      const update = await SseUpdate.from(publisher.body);
+      const update = await SseUpdate.from(publisher.content);
       const isAuthorized = await publisher.isAuthorized({
         topic: this.topic.name,
       });
