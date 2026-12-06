@@ -81,7 +81,10 @@ export class SingleTopicUseCase {
       ]);
       const channelName = update.private ? "private" : "public";
       await this.channel[channelName].emit(update.toString());
-      return new Response(null, { status: 204 });
+      return new Response(update.eventId ?? `#${update.id}`, {
+        status: 200,
+        headers: { "content-type": "text/plain; charset=utf-8" },
+      });
     } catch (error) {
       const message = Error.isError(error) ? error.message : "Bad Request";
       return new Response(message, { status: 400 });

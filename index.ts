@@ -80,7 +80,7 @@ export default {
           statusText: failed.statusText,
         });
       }
-      return new Response(null, { status: 200 });
+      return responses[0];
     }
   },
 };

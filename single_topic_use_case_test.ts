@@ -251,7 +251,12 @@ Deno.test("should record topic activity on successful publish", async (_t) => {
 
   const response = await useCase.fetch(createPostRequest([["data", "x1"]]));
 
-  assertEquals(response.status, 204);
+  assertEquals(response.status, 200);
+  assertEquals(
+    response.headers.get("content-type"),
+    "text/plain; charset=utf-8",
+  );
+  assert((await response.text()).startsWith("#"));
   const recorded = registryDb.prepare(
     "SELECT topic FROM topic_meta",
   ).all();
@@ -301,7 +306,7 @@ Deno.test("should record the update id in the topic ledger", async (_t) => {
 
   const response = await useCase.fetch(createPostRequest([["data", "x1"]]));
 
-  assertEquals(response.status, 204);
+  assertEquals(response.status, 200);
   const recorded = registryDb.prepare(
     "SELECT first_update_id, last_update_id, publication_count FROM topic_meta",
   ).all();
