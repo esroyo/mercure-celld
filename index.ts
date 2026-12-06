@@ -3,7 +3,6 @@ import {
   parsePostRequest,
   stampConnectionHeaders,
 } from "./utils.ts";
-export { ORIGINAL_URL_HEADER, SUBSCRIBER_ID_HEADER } from "./utils.ts";
 export { SingleTopicUseCase } from "./single_topic_use_case.ts";
 export { MultiTopicUseCase } from "./multi_topic_use_case.ts";
 export { PatternTopicUseCase } from "./pattern_topic_use_case.ts";
