@@ -8,8 +8,9 @@ export type SseUpdatePost = {
 
   /**
    * Payload of the update. Anything you want: JSON, HTML, JSON Patch, plain text.
+   * A single value; embedded line breaks are serialized as several SSE `data:` fields.
    */
-  data?: string[];
+  data?: string;
 
   /**
    * If present, the update is private. The hub delivers it only to
@@ -45,10 +46,10 @@ export type SseUpdatePost = {
 
 export interface SseUpdateLike {
   /**
-   * The data field for the message. When the EventSource receives
-   * multiple consecutive lines that begin with data:, it
-   * concatenates them, inserting a newline character between each
-   * one. Trailing newlines are removed.
+   * The message payload split into its SSE `data:` lines (CR, LF and
+   * CRLF normalize to LF). One element per `data:` field: when the
+   * EventSource receives consecutive `data:` lines it concatenates
+   * them with a newline between each one, dropping the trailing one.
    */
   eventData: string[];
 

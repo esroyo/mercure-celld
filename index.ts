@@ -46,9 +46,8 @@ export default {
       );
       const responses = await Promise.all(
         content.topics.map(async ({ match }) => {
-          const clone = new URLSearchParams(
-            content.data.map((value) => ["data", value]),
-          );
+          const clone = new URLSearchParams();
+          if (content.data != null) clone.append("data", content.data);
           clone.append("topic", match);
           for (const key of ["id", "private", "retry", "type"]) {
             const value = content[key];

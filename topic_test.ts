@@ -47,7 +47,7 @@ Deno.test("should persist SseUpdates on sql, across different Topic instances", 
   const topic = new Topic({ name: topicName }, { sql });
   const update = new SseUpdate({
     eventId: "1",
-    eventData: ["foobar"],
+    data: "foobar",
     eventRetry: 5,
     eventType: "message",
     private: 0,

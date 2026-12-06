@@ -1,6 +1,15 @@
 import { monotonicUlid as _ulid } from "@jsr/std__ulid";
 import type { SseUpdateLike, SseUpdatePost, SseUpdateRow } from "./types.ts";
 
+/**
+ * Input of the constructor: the raw payload (`data`) is split once into
+ * the `eventData` lines, so the rest of the class only deals with lines.
+ */
+type SseUpdateInit =
+  & Partial<Omit<SseUpdateLike, "eventData" | "topic">>
+  & Pick<SseUpdateLike, "topic">
+  & { data?: string };
+
 export class SseUpdate implements SseUpdateLike {
   eventData: SseUpdateLike["eventData"];
   eventId: SseUpdateLike["eventId"];
@@ -12,23 +21,19 @@ export class SseUpdate implements SseUpdateLike {
 
   constructor(
     {
-      eventData,
+      data,
       eventId,
       eventRetry,
       eventType,
       id,
       private: isPrivate,
       topic,
-    }:
-      & Partial<Omit<SseUpdateLike, "topic">>
-      & Pick<SseUpdateLike, "topic">,
+    }: SseUpdateInit,
     { ulid = _ulid }: { ulid?: () => string } = {},
   ) {
     this.id = id || ulid();
     this.topic = topic;
-    this.eventData = eventData && !Array.isArray(eventData)
-      ? [eventData]
-      : eventData ?? [];
+    this.eventData = data?.split(/\r\n|\r|\n/) ?? [];
     this.eventId = eventId ?? null;
     this.eventRetry = eventRetry ?? null;
     this.eventType = eventType ?? null;
@@ -42,8 +47,8 @@ export class SseUpdate implements SseUpdateLike {
     } else {
       textParts.push(`id: #${this.id}`);
     }
-    for (const data of this.eventData) {
-      textParts.push(`data: ${data}`);
+    for (const line of this.eventData) {
+      textParts.push(`data: ${line}`);
     }
     if (this.eventType) {
       textParts.push(`event: ${this.eventType}`);
@@ -63,13 +68,16 @@ export class SseUpdate implements SseUpdateLike {
   ) {
     // SseUpdate instance
     if ("eventId" in input) {
-      return new SseUpdate(input);
+      return new SseUpdate({
+        ...input,
+        data: input.eventData.join("\n"),
+      });
     }
     // SseUpdate row
     if ("event_id" in input) {
       return new SseUpdate({
+        data: input.event_data ?? undefined,
         id: input.id,
-        eventData: input.event_data?.split("\n"),
         eventId: input.event_id,
         eventRetry: Number(input.event_retry) || undefined,
         eventType: input.event_type,
@@ -79,7 +87,7 @@ export class SseUpdate implements SseUpdateLike {
     }
     // SseUpdate POST body
     return new SseUpdate({
-      eventData: input.data,
+      data: input.data,
       eventId: input.id,
       eventRetry: Number(input.retry) || undefined,
       eventType: input.type,

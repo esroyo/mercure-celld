@@ -105,7 +105,7 @@ export async function parsePostRequest(
   const formData = await request.formData();
   return {
     id: formData.get("id"),
-    data: formData.getAll("data"),
+    data: formData.get("data") ?? undefined,
     private: formData.get("private"),
     retry: formData.get("retry"),
     topics: formData.getAll("topic").map((t) => ({
